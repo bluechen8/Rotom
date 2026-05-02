@@ -6,7 +6,10 @@ import shutil
 import time
 
 import numpy as np
-from openfhe import *
+try:
+    from openfhe import *
+except ImportError:
+    pass
 
 from ir.he import HEOp, HETerm
 from lower.lower_util import total_ops

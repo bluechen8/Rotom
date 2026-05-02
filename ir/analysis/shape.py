@@ -25,6 +25,17 @@ from frontends.tensor_args import (
 from util.util import round_to_ceiling_power_of_2
 
 
+def _reshape_dims(a_shape, args, transform=lambda v: v):
+    """Apply a RESHAPE: drop ``args.dim`` from ``a_shape`` and splice in
+    ``args.shape`` (each new size optionally passed through ``transform``).
+    """
+    shape_map = dict(enumerate(a_shape))
+    del shape_map[args.dim]
+    for k, v in args.shape.items():
+        shape_map[k] = transform(v)
+    return [shape_map[k] for k in sorted(shape_map)]
+
+
 def _avg_pool_out_hw(
     h_i: int, w_i: int, k: int, s: int, padding: str
 ) -> tuple[int, int]:
@@ -186,11 +197,7 @@ class Shape:
             case TensorOp.RESHAPE:
                 args = ReshapeArgs.from_term(term)
                 a_shape = copy(self.padded_shapes[args.input])
-                dim_to_del = args.dim
-                del a_shape[dim_to_del]
-                return a_shape + [
-                    round_to_ceiling_power_of_2(s) for s in args.shape.values()
-                ]
+                return _reshape_dims(a_shape, args, round_to_ceiling_power_of_2)
             case TensorOp.CONV2D:
                 args = Conv2dArgs.from_term(term)
                 # Convolution semantics use the *logical* input spatial sizes; tensor eval
@@ -451,17 +458,8 @@ class Shape:
                 return self._index_shape(a_shape, term.cs[1])
             case TensorOp.RESHAPE:
                 args = ReshapeArgs.from_term(term)
-                a = args.input
-                a_shape = copy(self.get_shape(a))
-                shape_map = {}
-                for i, shape in enumerate(a_shape):
-                    shape_map[i] = shape
-                dim_to_del = args.dim
-                del shape_map[dim_to_del]
-                for k, v in args.shape.items():
-                    shape_map[k] = v
-                new_shape = [shape_map[k] for k in sorted(shape_map.keys())]
-                return new_shape
+                a_shape = copy(self.get_shape(args.input))
+                return _reshape_dims(a_shape, args)
             case TensorOp.PERMUTE:
                 a = term.cs[0]
                 a_shape = copy(self.get_shape(a))
