@@ -469,16 +469,19 @@ class HEIR:
                     ]
                     lines.extend(relu_lines)
                 case "silu":
-                    # SiLU(x) = x * sigmoid(x) = x / (1 + exp(-x))
-                    # Emit using math.exp so HEIR can approximate
+                    # SiLU(x) = x * sigmoid(x). Emit the sigmoid sub-expression
+                    # in the exact pattern HEIR's --activation-canonicalizations
+                    # rewrites to math_ext.sigmoid (1/(1+exp(-x))), then multiply
+                    # by x.
                     n = self.n
                     silu_lines = [
                         f"\n  func.func private @silu(%arg0: tensor<1x{n}xf32>) -> tensor<1x{n}xf32> {{\n",
                         f"    %cst_one = arith.constant dense<1.000000e+00> : tensor<1x{n}xf32>\n",
                         f"    %neg_x = arith.negf %arg0 : tensor<1x{n}xf32>\n",
                         f"    %exp_neg_x = math.exp %neg_x : tensor<1x{n}xf32>\n",
-                        f"    %denom = arith.addf %cst_one, %exp_neg_x : tensor<1x{n}xf32>\n",
-                        f"    %result = arith.divf %arg0, %denom : tensor<1x{n}xf32>\n",
+                        f"    %denom = arith.addf %exp_neg_x, %cst_one : tensor<1x{n}xf32>\n",
+                        f"    %sigmoid = arith.divf %cst_one, %denom : tensor<1x{n}xf32>\n",
+                        f"    %result = arith.mulf %arg0, %sigmoid : tensor<1x{n}xf32>\n",
                         f"    return %result : tensor<1x{n}xf32>\n",
                         "  }\n",
                     ]
